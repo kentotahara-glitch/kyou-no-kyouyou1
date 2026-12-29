@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>今日の教養 — 静かにめくる教養図鑑</title>
+
+  <!-- iPhone ホーム画面追加（PWA）用メタタグ -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="今日の教養" />
+  <meta name="theme-color" content="#F7F4EE" />
+
+  <style>
+    /* =========================================================================
+       1. デザイン・トークン（美術館・図鑑のような落ち着いた紙の質感）
+       ========================================================================= */
+    :root {
+      --bg-outer: #E8E2D6;
+      --bg-paper: #F7F4EE;
+      --card-bg: #FFFDF9;
+      --text-main: #26231E;
+      --text-sub: #6E665B;
+      --text-muted: #968D80;
+      --border: #E3DDD2;
+      --border-strong: #CFC7B8;
+
+      /* スライド表示時にテーマごとへ切り替わるアクセントカラー */
+      --accent: #3A506B;
+      --accent-soft: rgba(58, 80, 107, 0.09);
+
+      /* フォント設定（外部通信不要で高速・確実） */
+      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS PMincho", serif;
+      --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "YuGothic", -apple-system, BlinkMacSystemFont, sans-serif;
+
+      /* セーフエリア対応 */
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-outer);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* スマホ縦画面基準（最大幅480px中央配置、PCでもスマホ風に表示） */
+    .app-shell {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      height: 100dvh;
+      margin: 0 auto;
+      background-color: var(--bg-paper);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(38, 35, 30, 0.14);
+    }
+
+    /* 画面切り替え（ホーム / スライド） */
+    .view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .view.is-active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       2. ホーム画面（初期表示）
+       ========================================================================= */
+    .home-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: calc(24px + var(--safe-top)) 20px calc(40px + var(--safe-bottom));
+      scrollbar-width: none;
+    }
+    .home-scroll::-webkit-scrollbar { display: none; }
+
+    .home-header {
+      margin-bottom: 20px;
+    }
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 27px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+      margin: 0 0 6px;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    /* ステータス表示（読了 / しおり / 収録数） */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .stat-num {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+    .stat-label {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ランダムで1つ読むボタン */
+    .random-btn {
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--text-main);
+      background: var(--text-main);
+      color: var(--bg-paper);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+      transition: transform 0.14s ease, opacity 0.2s ease;
+    }
+    .random-btn:active {
+      transform: scale(0.985);
+      opacity: 0.9;
+    }
+
+    .section-heading {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* 今日のおすすめカード */
+    .pickup-card {
+      width: 100%;
+      text-align: left;
+      background: var(--card-bg);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--pickup-color, #3A506B);
+      border-radius: 12px;
+      padding: 16px 16px;
+      margin-bottom: 26px;
+      cursor: pointer;
+      display: block;
+      transition: transform 0.14s ease;
+    }
+    .pickup-card:active {
+      transform: scale(0.985);
+    }
+    .card-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .pickup-title {
+      font-family: var(--font-serif);
+      font-size: 17.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: var(--text-main);
+      margin: 0 0 6px;
+    }
+    .pickup-sub {
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-sub);
+      margin: 0;
+    }
+
+    /* バッジ・ラベル */
+    .genre-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .tag-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--text-sub);
+      background: var(--bg-paper);
+    }
+    .status-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .status-read {
+      background: rgba(45, 90, 76, 0.11);
+      color: #2D5A4C;
+    }
+    .status-save {
+      background: rgba(154, 107, 42, 0.12);
+      color: #9A6B2A;
+    }
+
+    /* ジャンル別フィルタ（横スクロール） */
+    .filter-scroll {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .filter-scroll::-webkit-scrollbar { display: none; }
+
+    .filter-chip {
+      flex-shrink: 0;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text-sub);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .filter-chip.is-active {
+      background: var(--text-main);
+      color: var(--bg-paper);
+      border-color: var(--text-main);
+    }
+
+    /* テーマ一覧カード */
+    .theme-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .theme-item {
+      width: 100%;
+      text-align: left;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.2s ease;
+    }
+    .theme-item:active {
+      transform: scale(0.985);
+      border-color: var(--border-strong);
+    }
+    .theme-item-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .theme-item-title {
+      font-family: var(--font-serif);
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: var(--text-main);
+      margin: 0 0 4px;
+    }
+    .theme-item-sub {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      margin: 0;
+      line-height: 1.5;
+    }
+    .arrow-mark {
+      color: var(--text-muted);
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       3. スライド閲覧画面
+       ========================================================================= */
+    .slide-header {
+      position: relative;
+      z-index: 20;
+      padding: calc(12px + var(--safe-top)) 16px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-paper);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-btn {
+      flex-shrink: 0;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.2s ease;
+    }
+    .header-btn:active {
+      transform: scale(0.95);
+    }
+    .header-btn.is-saved {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* セグメント式プログレスバー（中央） */
+    .progress-bar {
+      flex: 1;
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .progress-seg {
+      flex: 1;
+      height: 3.5px;
+      border-radius: 999px;
+      background: rgba(38, 35, 30, 0.12);
+      overflow: hidden;
+    }
+    .progress-fill {
+      width: 100%;
+      height: 100%;
+      background: var(--accent);
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+    }
+    .progress-seg.is-filled .progress-fill {
+      transform: scaleX(1);
+    }
+
+    /* スライド本体エリア */
+    .slide-stage {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* タップ判定（左1/3で前へ、右2/3で次へ） */
+    .slide-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 24px calc(32px + var(--safe-bottom));
+      scrollbar-width: none;
+      cursor: pointer;
+    }
+    .slide-scroll::-webkit-scrollbar { display: none; }
+
+    .slide-article {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      animation: slideInNext 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .slide-article.from-prev {
+      animation: slideInPrev 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes slideInNext {
+      from { opacity: 0; transform: translateX(10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes slideInPrev {
+      from { opacity: 0; transform: translateX(-10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .slide-genre-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .slide-genre-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+    .slide-theme-name {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slide-heading {
+      font-family: var(--font-serif);
+      font-size: 22.5px;
+      font-weight: 700;
+      line-height: 1.46;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .slide-body {
+      font-size: 15.5px;
+      line-height: 1.92;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    /* 必要最低限の図示①：2カラム比較カード */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .compare-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 12px;
+    }
+    .compare-card.is-right {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .compare-title {
+      font-family: var(--font-serif);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0 0 6px;
+    }
+    .compare-card.is-right .compare-title {
+      color: var(--accent);
+    }
+    .compare-text {
+      font-size: 12.2px;
+      line-height: 1.65;
+      color: var(--text-sub);
+      margin: 0;
+    }
+
+    /* 必要最低限の図示②：キーフレーズ引用ボックス */
+    .quote-box {
+      border-left: 3px solid var(--accent);
+      background: var(--card-bg);
+      border-radius: 0 10px 10px 0;
+      padding: 14px 16px;
+      margin-top: 4px;
+    }
+    .quote-text {
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      line-height: 1.82;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    /* 最終スライド：出典・参考文献 */
+    .source-box {
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(38, 35, 30, 0.035);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-sub);
+    }
+    .source-label {
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 6px;
+    }
+
+    /* 最終スライド：次に読むならコレ（芋づる式リンク） */
+    .related-section {
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .related-heading {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+    .related-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease;
+    }
+    .related-btn:active {
+      transform: scale(0.985);
+      border-color: var(--accent);
+    }
+    .related-btn-genre {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+    }
+    .related-btn-title {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.4;
+    }
+
+    /* 最終スライド下部アクション */
+    .end-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .end-btn {
+      padding: 11px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--card-bg);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .end-btn:active {
+      transform: scale(0.98);
+    }
+    .end-btn.is-primary {
+      background: var(--text-main);
+      color: var(--bg-paper);
+      border-color: var(--text-main);
+    }
+
+    /* スライド下部フッター */
+    .slide-footer {
+      position: relative;
+      z-index: 20;
+      padding: 10px 20px calc(14px + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--bg-paper);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* トースト通知 */
+    .toast {
+      position: fixed;
+      top: calc(62px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px);
+      background: rgba(38, 35, 30, 0.92);
+      color: var(--bg-paper);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- =================================================================
+         画面1：ホーム画面（初期表示）
+         ================================================================= -->
+    <section class="view is-active" id="homeView" aria-label="ホーム画面">
+      <div class="home-scroll">
+        <header class="home-header">
+          <h1 class="brand-title">今日の教養</h1>
+          <p class="brand-sub">王道からニッチまで、静かにめくる小さな教養図鑑。</p>
+        </header>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-num" id="statRead">0</div>
+            <div class="stat-label">読了テーマ</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" id="statSaved">0</div>
+            <div class="stat-label">しおり</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num" id="statTotal">15</div>
+            <div class="stat-label">収録テーマ</div>
+          </div>
+        </div>
+
+        <button class="random-btn" id="homeRandomBtn" type="button">
+          ランダムで1つ読む
+        </button>
+
+        <h2 class="section-heading">今日のおすすめ</h2>
+        <button class="pickup-card" id="pickupCard" type="button"></button>
+
+        <h2 class="section-heading">
+          <span>ジャンルから探す</span>
+          <span id="listCountLabel">15件</span>
+        </h2>
+        <div class="filter-scroll" id="filterRow" role="tablist" aria-label="ジャンル別フィルタ"></div>
+        <div class="theme-list" id="themeList"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         画面2：スライド閲覧画面
+         ================================================================= -->
+    <section class="view" id="slideView" aria-label="スライド閲覧画面">
+      <header class="slide-header">
+        <button class="header-btn" id="backHomeBtn" type="button" aria-label="ホームへ戻る">
+          ← ホーム
+        </button>
+
+        <div class="progress-bar" id="progressBar" aria-label="進捗バー"></div>
+
+        <button class="header-btn" id="bookmarkBtn" type="button" aria-label="しおりに保存">
+          <span id="bookmarkText">しおり</span>
+        </button>
+      </header>
+
+      <main class="slide-stage">
+        <div class="slide-scroll" id="slideScroll" title="左タップで戻る・右タップで進む">
+          <article class="slide-article" id="slideArticle"></article>
+        </div>
+      </main>
+
+      <footer class="slide-footer">
+        <span id="slideCounter">1 / 5</span>
+        <span id="slideHint">左タップで戻る ／ 右タップで次へ</span>
+      </footer>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* =========================================================================
+       1. 収録コンテンツデータ（全15ジャンル × 各1テーマ × 5スライド）
+          ※あとからテーマを増やす場合は、この配列に同じ形式で追加するだけ。
+       ========================================================================= */
+    const THEMES = [
+      {
+        id: "dark-ages-myth",
+        genre: "歴史",
+        title: "なぜ「中世」は暗黒時代と呼ばれたのか",
+        subtitle: "ルネサンスの知識人が仕掛けた、千年におよぶレッテル貼り",
+        tag: "王道",
+        accentColor: "#7F3B3B",
+        source: "ジャック・ル・ゴフ『中世とは何か』／ブライアン・ティアニーほか『西欧中世史』",
+        relatedIds: ["lapis-lazuli", "copyright-origin", "enclaves-history"],
+        slides: [
+          {
+            heading: "「暗黒時代」という言葉は、後世の発明品",
+            body: "ヨーロッパの5世紀から15世紀ごろの「中世」は、長く無知と迷信の「暗黒時代」と呼ばれてきました。ところが現代の歴史学では、この呼び名自体が14世紀以降のルネサンス期の人々によって意図的に広められたレッテルであることが分かっています。当時の人々は自分たちの時代を「中世」とも「暗黒」とも呼んでいませんでした。"
+          },
+          {
+            heading: "古代ギリシャ・ローマを称えるための「悪役」",
+            body: "ルネサンスの詩人ペトラルカは、古代ローマの古典文化を輝かしい「光」として理想化し、自分の時代をその「再生（ルネサンス）」と位置づけました。すると、光と光のあいだに挟まれた約1000年間を「暗い谷間」として描くほうが、自分たちの新しさが際立ちます。こうして「中世＝暗黒」という便利な物語が生まれました。",
+            compare: {
+              leftTitle: "ルネサンスの宣伝",
+              leftText: "古典の失われた、停滞と無知の暗い1000年間として描く。",
+              rightTitle: "現代の歴史学",
+              rightText: "大学・法制度・商業都市が育った、制度形成の豊かな時代。"
+            }
+          },
+          {
+            heading: "実は「大学」も「議会」も中世の生まれ",
+            body: "もし本当に停滞の時代だったなら、現代の社会基盤の多くは存在しなかったはずです。ボローニャ大学やオックスフォード大学などの「大学」が誕生したのは中世ですし、機械式時計や眼鏡、印刷技術の土台、複式簿記、さらには都市の自治組織や議会制度の原型もこの時期に次々と整備されました。"
+          },
+          {
+            heading: "ギリシャの知を繋いだのはイスラム世界と修道院",
+            body: "古代ギリシャの哲学や医学の書物も、完全に消えていたわけではありません。イスラム世界でアラビア語に翻訳・研究されて発展し、スペインやシチリアを経由して西欧へ再輸入されました。また各地の修道院では、修道士たちが膨大な古典を黙々と書き写して後世へ守り続けたのです。"
+          },
+          {
+            heading: "歴史のレッテルを疑うことから始まる教養",
+            body: "「暗い時代」という印象は、あとからやって来た勝者や新しい世代が、自分たちを正当化するために作った見方かもしれません。歴史を学ぶ醍醐味は、貼られたラベルを一度はがし、その時代に生きた人々の工夫や熱量を見直すことにあります。"
+          }
+        ]
+      },
+      {
+        id: "lapis-lazuli",
+        genre: "芸術",
+        title: "フェルメールが愛した、金より高価な「青」",
+        subtitle: "海を越えて届いた鉱物ラピスラズリが、名画の価格と意味を変えた",
+        tag: "王道",
+        accentColor: "#2C4C7E",
+        source: "フィリップ・ボール『色の歴史』／フィオナ・マクドナルド『絵の具の文化史』",
+        relatedIds: ["dark-ages-myth", "rayleigh-sky", "book-binding-direction"],
+        slides: [
+          {
+            heading: "名画の「青いターバン」に隠された贅沢",
+            body: "ヨハネス・フェルメールの代表作『真珠の耳飾りの少女』で目を引く、深く澄んだ青色。これは植物由来の染料でも合成顔料でもなく、「ラピスラズリ」という半貴石を砕いて精製したウルトラマリンという絵の具です。17世紀のヨーロッパでは、同じ重さの金に匹敵するほど高価な材料でした。"
+          },
+          {
+            heading: "「海の向こうから来た青」という名前",
+            body: "ウルトラマリンという名前は、ラテン語で「海を越えて」を意味します。当時の高品質なラピスラズリの産地は、現在のアフガニスタン北東部バダフシャーン地方に限られていました。険しい山岳地帯からシルクロードを経て地中海へ運ばれたため、名前にその長い旅の記憶が刻まれているのです。",
+            compare: {
+              leftTitle: "通常の青（アズライト等）",
+              leftText: "欧州内で採掘でき比較的安価。ただし経年で緑色に変色しやすい。",
+              rightTitle: "ウルトラマリン",
+              rightText: "金と同等の価格。数百年経っても色褪せない圧倒的な鮮やかさ。"
+            }
+          },
+          {
+            heading: "絵の具の値段が、描ける人物を決めていた",
+            body: "ルネサンスやバロック期の絵画契約書には、大きさや納期だけでなく「どの部分の青にウルトラマリンを何オンス使うか」まで細かく明記されていました。そのため最も高価な青は、聖母マリアの衣や最重要人物にだけ惜しみなく使われました。青色の面積は、依頼主の財力と信仰心の証だったのです。"
+          },
+          {
+            heading: "破産寸前でも手放さなかった色彩のこだわり",
+            body: "フェルメールは生涯で残した作品数が極めて少なく、晩年は経済的に困窮していました。それでも彼は、庶民の日常を描いた室内画の布地やターバンにさえ、この高価な天然ウルトラマリンを使い続けました。画面の静かな気品は、光と影の計算だけでなく、絵の具そのものの深みによって支えられています。"
+          },
+          {
+            heading: "色の歴史を辿ると、世界の交易が見えてくる",
+            body: "美術館で一枚の絵画を見るとき、そこに塗られた色が「どこから運ばれ、どれほど貴重だったのか」を想像すると、画家の覚悟や当時の経済が一気に立体的に立ち上がります。アートはいつも、地球規模の物質史と結びついています。"
+          }
+        ]
+      },
+      {
+        id: "tulip-mania",
+        genre: "政治経済",
+        title: "チューリップ・バブルは本当に「歴史的破滅」だったのか",
+        subtitle: "花ひとつで家が買えた狂乱の裏にある、誇張された道徳話",
+        tag: "ニッチ",
+        accentColor: "#2D5A4C",
+        source: "アン・ゴールガー『チューリップマニア：金・名誉・そして最初のバブル』",
+        relatedIds: ["simpsons-paradox", "confirmation-bias", "dark-ages-myth"],
+        slides: [
+          {
+            heading: "「花1個で豪邸が買えた」という有名な話",
+            body: "1630年代のオランダで起きた「チューリップ・バブル」は、世界最初の金融バブルとして教科書に必ず登場します。希少な球根1つが家1軒と同じ値段で取引され、暴落によって国中が破産し、運河に身を投げる人が続出した――そんな劇的な物語が広く信じられてきました。"
+          },
+          {
+            heading: "一次資料を洗い直した歴史家の発見",
+            body: "ところが歴史学者アン・ゴールガーが当時の裁判記録・公証人文書・破産記録を徹底的に調査したところ、意外な事実が判明しました。高騰した球根を買っていたのは限られた富裕層の収集家や裕福な職人であり、暴落後に「チューリップが原因で破産した」と確認できるケースは、わずか数件も見つからなかったのです。",
+            compare: {
+              leftTitle: "従来の通説",
+              leftText: "一般市民まで熱狂し、暴落でオランダ経済全体が崩壊した。",
+              rightTitle: "記録が示す実態",
+              rightText: "参加者は限定的。社会全体の破産や自殺の増加は記録にない。"
+            }
+          },
+          {
+            heading: "なぜ「大破滅」の物語が広まったのか",
+            body: "ではなぜ、あそこまで誇張された話が現代まで残ったのでしょうか。大きな理由のひとつが、当時のプロテスタント（カルヴァン派）の説教師たちによる道徳的なパンフレットです。投機や贅沢を戒めるため、「愚かな強欲の末路」として実際以上に悲惨な物語が書かれ、それが19世紀のベストセラーで引用されたことで定説化しました。"
+          },
+          {
+            heading: "実は「先物取引」の実験場でもあった",
+            body: "チューリップの球根は夏にしか掘り出せないため、冬の間は「来夏に引き渡す約束（契約）」が取引されました。これが現代でいう先物取引やオプション取引の原型です。価格急落後には取引の多くが「代金の数パーセントだけ支払って契約解除する」という現実的な調停で処理され、経済全体はむしろ成長を続けました。"
+          },
+          {
+            heading: "「バブルの寓話」を冷静に読み直す",
+            body: "もちろん価格が一時的に異常高騰したのは事実です。しかし「みんなが狂って滅びた」という分かりやすい教訓話ほど、あとから道徳的な脚色が入りやすいものです。経済史でも、データと一次資料に立ち返る姿勢が欠かせません。"
+          }
+        ]
+      },
+      {
+        id: "rayleigh-sky",
+        genre: "科学",
+        title: "なぜ空は青く、夕焼けは赤いのか",
+        subtitle: "光の散乱だけでなく「人間の目の感度」が青い空をつくっている",
+        tag: "王道",
+        accentColor: "#25637A",
+        source: "ナショナルジオグラフィック日本版／物理学会「大気光学とレイリー散乱」解説",
+        relatedIds: ["lapis-lazuli", "gps-relativity", "equal-temperament"],
+        slides: [
+          {
+            heading: "昼の青も夕方の赤も、同じひとつの太陽光",
+            body: "太陽の光は無色透明に見えますが、実は赤・橙・黄・緑・青・藍・紫という虹のすべての色が混ざっています。光は波の性質を持ち、赤は波が長く、青や紫は波が短いという特徴があります。地球の空が時間によって色を変えるのは、この光が大気を通過する際の振る舞いの違いによるものです。"
+          },
+          {
+            heading: "波長の短い光ほど、空気の分子に散らばる",
+            body: "太陽光が窒素や酸素などの空気分子にぶつかると、波の短い光ほど四方八方へ強く散乱します。これを「レイリー散乱」と呼びます。昼間は太陽光が頭上から比較的短い距離で大気を通過するため、散らばりやすい青い光が空いっぱいに広がり、地上から見上げると空が青く見えるのです。"
+          },
+          {
+            heading: "ではなぜ、空は「紫」ではないのか？",
+            body: "実は「紫の光」は青よりもさらに波長が短いため、レイリー散乱だけで計算すれば空は紫に見えてもおかしくありません。空が紫ではなく青に見える最大の理由は、人間の目の仕組みにあります。私たちの目の網膜にあるセンサーは、紫よりも青い光にずっと強く反応するようできているのです。",
+            quote: "空が青いのは、大気の物理法則と、人間の目の進化が合わさった結果である。"
+          },
+          {
+            heading: "夕方に赤い光だけが届く「長い旅」",
+            body: "太陽が地平線に近づく夕方、光は斜めから差し込むため、昼間の数倍から十数倍もの距離を大気の中で進みます。すると青や紫の光は途中で散乱しきってしまい、私たちの目に届きにくくなります。その結果、波が長く大気をすり抜けやすい赤やオレンジの光だけが残り、美しい夕焼けが生まれます。",
+            compare: {
+              leftTitle: "昼の空（頭上から）",
+              leftText: "大気を通る距離が短く、散乱された青い光が降り注ぐ。",
+              rightTitle: "夕方の空（斜めから）",
+              rightText: "距離が長く青は途中で散りきり、赤い光だけが届く。"
+            }
+          },
+          {
+            heading: "世界の見え方は、物理と感覚のあいだにある",
+            body: "大気のない月では散乱が起きないため、昼間でも空は真っ暗な宇宙のままです。そして地球の青い空も、物理現象そのままではなく「人間の目というフィルター」を通して立ち上がっています。当たり前すぎる毎日の景色にも、精緻な科学の重なりが隠れています。"
+          }
+        ]
+      },
+      {
+        id: "confirmation-bias",
+        genre: "心理学",
+        title: "確証バイアスと「見たいものしか見ない」脳",
+        subtitle: "それは性格の悪さではなく、脳の省エネ構造だった",
+        tag: "王道",
+        accentColor: "#9A6B2A",
+        source: "ダニエル・カーネマン『ファスト＆スロー』／ピーター・ウェイソン「2-4-6課題」論文（1960）",
+        relatedIds: ["simpsons-paradox", "stoic-dichotomy", "tulip-mania"],
+        slides: [
+          {
+            heading: "私たちは無意識に「自分に都合のいい証拠」を集める",
+            body: "一度「こうに違いない」と思い込むと、その考えを裏付ける情報ばかりが目に入り、反対の証拠には気づかなかったり軽く流したりしてしまう――心理学ではこの傾向を「確証バイアス」と呼びます。SNSで自分の意見に近い投稿ばかり読んでしまうのも、その典型的な現れです。"
+          },
+          {
+            heading: "「2, 4, 6」のルールを当てられますか？",
+            body: "心理学者ピーター・ウェイソンが1960年に行った有名な実験があります。被験者に「2, 4, 6」という数列を示し、背後のルールを当ててもらいました。多くの人は「2ずつ増える偶数」と仮説を立て、「8, 10, 12」のように自分の仮説が『正しい』と確認できる例ばかりを試しました。しかし本当のルールは「ただ前の数より大きいこと」でした。",
+            compare: {
+              leftTitle: "確証する検証",
+              leftText: "「8, 10, 12」など、自分の仮説が当たる例だけを試す。",
+              rightTitle: "反証する検証",
+              rightText: "「1, 2, 3」など、あえて仮説を崩す例を試して確かめる。"
+            }
+          },
+          {
+            heading: "なぜ脳は「思い込み」を手放したがらないのか",
+            body: "確証バイアスは、必ずしも愚かさから起きるわけではありません。人間の脳は体重の約2%しかないのに、エネルギー全体の約20%を消費する大食漢です。毎回すべての前提をゼロから疑っていては疲れ果ててしまうため、「一度信じた枠組みを使い回す」という省エネの仕組みが進化の中で組み込まれたのです。"
+          },
+          {
+            heading: "知識が多い人ほど、巧みに自分を正当化する",
+            body: "厄介なことに、論理的な思考力や知識量が高い人ほど確証バイアスから自由になれるわけではありません。むしろ、自分の既存の信念に反するデータに出会ったとき、「もっともらしく反論する材料」を素早く見つけ出してしまい、かえって思い込みが強化されることすらあると研究で示されています。"
+          },
+          {
+            heading: "「反対意見」を1つだけ探す習慣",
+            body: "確証バイアスを完全に消し去ることは誰にもできません。だからこそ「自分は今、見たいものしか見ていないかもしれない」と自覚し、重要な判断のときだけ「自分の考えが間違っている証拠を1つ探してみよう」と問いかけることが、知的誠実さを守るもっとも確実な方法です。"
+          }
+        ]
+      },
+      {
+        id: "simpsons-paradox",
+        genre: "統計学",
+        title: "平均値の罠とシンプソンのパラドックス",
+        subtitle: "部分で見るとすべて正しいのに、合計すると結論が逆転する不思議",
+        tag: "ニッチ",
+        accentColor: "#484E78",
+        source: "エドワード・H・シンプソン（1951年論文）／ダレル・ハフ『統計でウソをつく法』",
+        relatedIds: ["confirmation-bias", "tulip-mania", "gps-relativity"],
+        slides: [
+          {
+            heading: "「平均」はときに、もっとも不親切な代表値",
+            body: "たとえば「社員の平均年収が600万円」と聞くと、多くの社員がそれくらいもらっている印象を受けます。しかし実際は、一部の高所得者が平均を大きく引き上げているだけかもしれません。所得や資産のように偏りの大きいデータでは、全員を順に並べてちょうど真ん中に来る「中央値」のほうが実態に近くなります。"
+          },
+          {
+            heading: "さらに厄介な「シンプソンのパラドックス」",
+            body: "平均値の落とし穴以上に直感を裏切るのが「シンプソンのパラドックス」です。データをいくつかのグループに分けて見ると、どのグループでもAの方がBより優れているのに、すべてのグループを合算した途端に「Bの方が優れている」と結論が完全に逆転してしまう統計現象です。",
+            compare: {
+              leftTitle: "グループ別に見る",
+              leftText: "軽症でも重症でも「新薬A」の方が治癒率が高い。",
+              rightTitle: "全体を合算する",
+              rightText: "「従来薬B」の方が全体の治癒率が高く見えてしまう。"
+            }
+          },
+          {
+            heading: "なぜ「足し算」で結論がひっくり返るのか",
+            body: "逆転が起きるカラクリは「隠れた第3の変数（交絡因子）」によるサンプル数の偏りです。もし新薬Aが「もともと治りにくい重症患者」ばかりに多く投与され、従来薬Bが「軽症患者」ばかりに投与されていたらどうなるでしょう。個別の条件ではAが優秀でも、全体平均ではBが勝ったように見えてしまうのです。"
+          },
+          {
+            heading: "現実のニュースや医療データでも起きる",
+            body: "これは机上の空論ではなく、1973年にカリフォルニア大学バークレー校の入試倍率で男女差が疑われた際にも、学部ごとのデータに分解すると逆の傾向が見えた有名な事例があります。「全体で見るべきか、分けて見るべきか」の判断を誤ると、データは何の悪意もなく私たちを誤った結論へ導きます。"
+          },
+          {
+            heading: "数字に出会ったら「中身の内訳」を想像する",
+            body: "統計の数字は嘘をつきませんが、要約の過程で「分布の偏り」や「条件の違い」を静かに隠してしまいます。平均や割合のニュースを見たときは、「これは誰を合算した数字だろう？」と一歩立ち止まるだけで、見え方はぐっとクリアになります。"
+          }
+        ]
+      },
+      {
+        id: "japanese-pronouns",
+        genre: "言語",
+        title: "なぜ日本語は「一人称」がこんなに多いのか",
+        subtitle: "「わたし・ぼく・おれ・うち」が映し出す、関係性の言語文化",
+        tag: "ニッチ",
+        accentColor: "#6B4A6E",
+        source: "金水敏『ヴァーチャル日本語 役割語の謎』／鈴木孝夫『ことばと文化』",
+        relatedIds: ["book-binding-direction", "mauss-gift", "japanese-pronouns"],
+        slides: [
+          {
+            heading: "英語なら「I」ひとつ、日本語は何十通り",
+            body: "英語で自分を指す言葉は基本的に「I」のひとつだけです。ところが日本語には、わたし・わたくし・ぼく・おれ・あたし・うち・わし・じぶんなど、驚くほど多くの「一人称」があります。さらに場面によっては「お父さん」「先生」といった相手から見た自分の役割を、そのまま一人称として使うこともあります。"
+          },
+          {
+            heading: "日本語の一人称はもともと「普通の名詞」だった",
+            body: "言語学的に見ると、日本語には本来ヨーロッパ言語のような純粋な代名詞の体系がなく、そのほとんどが普通の名詞から転用されたものです。たとえば「私（わたし）」は「公（おおやけ）」に対する「私的なもの」、「僕（ぼく）」はもともと「しもべ・召使い」を意味するへりくだりの言葉でした。",
+            compare: {
+              leftTitle: "英語の「I」",
+              leftText: "誰に対しても原則同じ。話し手の立場や関係性で形は変わらない。",
+              rightTitle: "日本語の一人称",
+              rightText: "相手との距離・場面・役割に応じて、都度ラベルを選び直す。"
+            }
+          },
+          {
+            heading: "「自分とは何か」が相手によって決まる感覚",
+            body: "社会言語学者の鈴木孝夫は、日本語における人称詞の特徴を「相手依存の自己規定」と呼びました。会社の上司の前では「私」、幼馴染の前では「俺」、小さな子どもの前では「お兄ちゃん」や「ママ」と、日本語話者は会話のたびに「相手から見て今の自分はどういう立ち位置か」を無意識に選び分けているのです。"
+          },
+          {
+            heading: "フィクションで瞬時にキャラが立つ「役割語」",
+            body: "この豊かさは、小説や漫画の表現力にも大きく貢献しています。「わしは〜じゃ」「あたし〜よ」「拙者〜でござる」と一人称と語尾を少し変えるだけで、説明文がなくても年齢や性別、性格や時代背景まで一瞬で読者に伝わります。金水敏はこれを「役割語」と名付けました。"
+          },
+          {
+            heading: "一人称を選ぶことは、距離を調律すること",
+            body: "日本語の複数の一人称は、決して無駄に複雑なわけではありません。それは「私は孤立した固定的な存在ではなく、相手との関係性の中で姿を変える存在だ」という、繊細なコミュニケーションの設計図そのものなのです。"
+          }
+        ]
+      },
+      {
+        id: "ragnarok-cycle",
+        genre: "神話",
+        title: "北欧神話「ラグナロク」が終わりであり始まりである理由",
+        subtitle: "神々すら滅びる世界の終末に、なぜ再生の約束が刻まれているのか",
+        tag: "王道",
+        accentColor: "#7A4B33",
+        source: "『エッダ 古代北欧歌謡集』（谷口幸男訳）／『スノッリのエッダ』",
+        relatedIds: ["stoic-dichotomy", "mauss-gift", "dark-ages-myth"],
+        slides: [
+          {
+            heading: "神々が「絶対に勝てない」と知りながら戦う終末",
+            body: "北欧神話のクライマックスである「ラグナロク（神々の運命）」は、主神オーディンや雷神トールを含む神々と、巨人や魔物たちが激突し、世界そのものが炎と海に沈む壮絶な終末神話です。特徴的なのは、最高神であるオーディン自身が「自分たちは必ず敗北し滅びる」と予言によってあらかじめ知っている点にあります。"
+          },
+          {
+            heading: "直線的な終末ではなく「死と再生の循環」",
+            body: "しかし北欧神話の物語は、世界が完全に無に帰するところでは終わりません。炎と水が引いたあと、海の底から新しい緑の大地が再び浮かび上がり、生き残った若い神々と、世界樹ユグドラシルの幹に隠れて難を逃れた一組の人間（リーヴとリーヴスラシル）から、新しい世界と人類の歴史が静かに始まります。",
+            compare: {
+              leftTitle: "終末の側面",
+              leftText: "旧い神々や秩序が崩壊し、太陽も星も空から失われる。",
+              rightTitle: "再生の側面",
+              rightText: "より清らかな大地が浮上し、次世代の神々と人間が再び歩む。"
+            }
+          },
+          {
+            heading: "厳しい北の冬が育てた「循環する時間観」",
+            body: "ラグナロクの前には「フィンブルの冬」と呼ばれる、夏が来ない3年連続の厳冬が訪れるとされています。長く暗い冬を生き延びて、再び短い緑の夏を迎えるという北欧の厳しい自然環境が、「どれほど過酷な終わりが来ても、春のように世界は必ず甦る」という循環的な死生観を育んだと考えられています。"
+          },
+          {
+            heading: "敗北が分かっていても、なお立ち向かう美学",
+            body: "北欧の戦士や神々にとって、運命から逃げることはできません。それでもラグナロクの日に向けて知恵を集め、誇りを持って戦場に立つ姿が称えられました。結果として勝つか負けるかではなく、「定められた運命の中でどう振る舞うか」にこそ価値を置いたのです。"
+          },
+          {
+            heading: "「終わり」をどう描くかで、文化の骨格がわかる",
+            body: "神話はその文化が「世界をどう理解し、どう死や喪失と向き合ってきたか」を映し出す鏡です。滅びの先に緑の大地を夢見たラグナロクの物語は、現代の映画や小説にも繰り返し姿を変えながら生き続けています。"
+          }
+        ]
+      },
+      {
+        id: "stoic-dichotomy",
+        genre: "哲学・思想",
+        title: "ストア派の「コントロールできる／できない」の二分法",
+        subtitle: "2000年前のローマ奴隷出身哲学者が残した、最も実践的な心の技術",
+        tag: "王道",
+        accentColor: "#4E5B4B",
+        source: "エピクテトス『人生談義』『提要』／マルクス・アウレリウス『自省録』",
+        relatedIds: ["confirmation-bias", "ragnarok-cycle", "mauss-gift"],
+        slides: [
+          {
+            heading: "奴隷から皇帝までが学んだ「実用的な哲学」",
+            body: "古代ギリシャで生まれ、古代ローマで開花した「ストア派」の哲学は、机上の空論ではなく、不安や怒りに振り回されず穏やかに生きるための実践マニュアルでした。興味深いことに、その代表的な思想家には、奴隷の身分から解放されたエピクテトスと、ローマ帝国の最高権力者マルクス・アウレリウスの両方が含まれています。"
+          },
+          {
+            heading: "まず世界を「2つの箱」に分けるところから始める",
+            body: "エピクテトスの教え『提要』は、非常にシンプルな一文から始まります。「物事のうちには、我々の力に及ぶものと、及ばないものがある」。天候、景気、他人の評価、過去の出来事、病気や死――これらはすべて「コントロールできないもの」です。一方で、自分の判断、意図、誠実な行動は「コントロールできるもの」です。",
+            compare: {
+              leftTitle: "自分に及ばないもの",
+              leftText: "他人の意見・結果・過去・天候など。執着すると不安を生む。",
+              rightTitle: "自分に及ぶもの",
+              rightText: "自分の考え方・選択・態度・努力。ここだけに集中する。"
+            }
+          },
+          {
+            heading: "私たちを苦しめるのは「出来事」ではなく「解釈」",
+            body: "ストア派が強調したのは、出来事そのものは善でも悪でもなく、それをどう意味づけるかという「私たちの判断」こそが感情を生むという洞察です。たとえば誰かに批判されたとしても、「傷つけられた」と解釈すれば怒りが湧きますが、「単なるその人の意見だ」と受け止めれば心は静かなままでいられます。"
+          },
+          {
+            heading: "無関心になることではなく「エネルギーの最適化」",
+            body: "ストア派というと「感情を殺す冷たい人」と誤解されがちです。しかし本来の狙いは冷笑や諦めではありません。自分に変えられない外の世界へ浪費していたエネルギーをすべて回収し、今この瞬間に自分にできる最善の行動と、身近な人への誠実さへ注ぎ込むための集中法なのです。"
+          },
+          {
+            heading: "現代のメンタルケアにも受け継がれる知恵",
+            body: "実は現代の心理療法である「認知行動療法（CBT）」の創始者たちも、エピクテトスやマルクス・アウレリウスの哲学から強い影響を受けたことを明言しています。不安で眠れない夜ほど、目の前の悩みを2つの箱に静かに仕分けてみる価値があります。"
+          }
+        ]
+      },
+      {
+        id: "enclaves-history",
+        genre: "地理・地政学",
+        title: "世界のあちこちに残る奇妙な「飛び地」",
+        subtitle: "国境は定規で引かれた線ではなく、過去の条約と生活の化石である",
+        tag: "ニッチ",
+        accentColor: "#3D6351",
+        source: "マーティン・プライス『国境の地理学』／山川出版社『世界地図から読む地政学』",
+        relatedIds: ["dark-ages-myth", "copyright-origin", "gps-relativity"],
+        slides: [
+          {
+            heading: "他の国にぐるりと囲まれた、小さな領土たち",
+            body: "地図を拡大して見ていくと、ある国の領土が別の国の中にポツンと島のように浮かんでいる「飛び地（エンクレーブ）」が世界中に存在します。たとえば南アフリカ共和国の中にすっぽり収まったレソト王国や、スイス国内にあるイタリアの町カンピオーネ・ディターリアなど、その背景には意外な歴史が眠っています。"
+          },
+          {
+            heading: "「二重の飛び地」というパズルのような町",
+            body: "特に有名なのが、ベルギーとオランダの国境にあるバールレの町です。ここではベルギーの飛び地がオランダの中に20か所以上点在し、さらにその飛び地の中に「オランダの飛び地」が入り込むという二重構造になっています。道路やカフェの床、さらには民家の玄関にまで国境線が引かれているのです。",
+            compare: {
+              leftTitle: "飛び地ができる原因",
+              leftText: "中世の領主の結婚・相続・借金の担保・複雑な土地交換契約。",
+              rightTitle: "現代の暮らし",
+              rightText: "EU統合や二国間協定により、日常の行き来や税制を柔軟に調整。"
+            }
+          },
+          {
+            heading: "なぜ現代まで整理されずに残ったのか",
+            body: "かつてヨーロッパの領地は、現代の「国民国家」のような一塊の土地ではなく、領主個人に結びついた権利の寄せ集めでした。結婚や相続で土地が細切れに分かれた後、あえて交換して整理するほどの影響がなかったり、住民のアイデンティティや税制上のメリットが強かったりしたため、今もパズルのように残っています。"
+          },
+          {
+            heading: "「玄関のある国」で税金が変わるルール",
+            body: "バールレの町では、家が国境線をまたいでいる場合、「玄関のドアがある方の国」の法律と税率が適用されるというユニークなルールが存在します。かつてオランダ側の方が早く店を閉めなければならない法律があった時代、店主たちは営業時間を延ばすために玄関の位置をベルギー側へ付け替えたことさえありました。"
+          },
+          {
+            heading: "地図の歪みは、人間が暮らした軌跡",
+            body: "美しい直線や滑らかな国境線ばかりが合理的とは限りません。入り組んだ飛び地は、かつて人々が血を流す代わりに契約や話し合いで領土を分け合い、そのまま何百年も折り合いをつけて暮らしてきた「平和な歴史の化石」ともいえるのです。"
+          }
+        ]
+      },
+      {
+        id: "book-binding-direction",
+        genre: "建築・デザイン",
+        title: "なぜ洋書は左開きで、日本の縦書き本は右開きなのか",
+        subtitle: "本のとじ方とページめくりは、文字の進行方向が設計したインターフェース",
+        tag: "ニッチ",
+        accentColor: "#6D543E",
+        source: "祖父江慎・松岡正剛ほか『ブックデザインの基礎』／ロバート・ブリングハースト『タイポグラフィのスタイル要素』",
+        relatedIds: ["japanese-pronouns", "lapis-lazuli", "equal-temperament"],
+        slides: [
+          {
+            heading: "本を「どちら側に開くか」は偶然ではない",
+            body: "私たちが普段手に取る文庫本や漫画の多くは「右開き（右側にとじ目があり、左へページをめくる）」ですが、英語の本やビジネス書、横書きの技術書は「左開き（左側にとじ目があり、右へページをめくる）」です。この違いは出版社の好みではなく、人間の目の動きと文字の並びが決めている合理的ルールです。"
+          },
+          {
+            heading: "視線が終わった場所の「すぐ隣」をめくりたい",
+            body: "日本語の縦書きでは、文字は右から左へ進みます。1ページ読み終えたとき、読者の視線は「左下の隅」にあります。そのまま自然に次のページへ視線を移すには、左側のページをめくる構造がもっともスムーズです。逆に左から右へ読む横書きでは、視線は右端へ抜けるため、左開きが自然な設計になります。",
+            compare: {
+              leftTitle: "右開き（縦書き）",
+              leftText: "視線が右→左へ進む。ページの左端をめくって次の行へ続く。",
+              rightTitle: "左開き（横書き）",
+              rightText: "視線が左→右へ進む。ページの右端をめくって次の行へ続く。"
+            }
+          },
+          {
+            heading: "右開きと左開きで「背表紙の文字」の向きも変わる",
+            body: "意外に見落とされがちなのが、本棚に並んだときの背表紙と裏表紙の設計です。右開きの本は「表が右側」にあるため、平積みにしたとき背表紙の上下が揃うデザインに工夫されます。また、英語の本を横向きにしてタイトルを読むとき首を右へ傾けるのに対し、和書は縦書きのまままっすぐ読める強みがあります。"
+          },
+          {
+            heading: "電子書籍やスマホアプリにも受け継がれる設計",
+            body: "紙の本が誕生する前の巻物（スクロール）時代、文字の進行方向に合わせて巻き取る向きが決まりました。この「視線の流れに逆らわず次へ進める」というデザイン原則は、現代のWebサイトやスマホのスライドUIでも、左へスワイプするか右へスワイプするかという設計思想にそのまま受け継がれています。"
+          },
+          {
+            heading: "優れたデザインは、意識されないほど自然",
+            body: "毎日何気なくめくっている1ページにも、人間の身体と視線のクセに寄り添った緻密な設計が息づいています。デザインとは飾り立てることではなく、「人が迷わず気持ちよく動ける導線」を静かに整える技術なのです。"
+          }
+        ]
+      },
+      {
+        id: "equal-temperament",
+        genre: "音楽・音",
+        title: "ピアノの「平均律」は、実はほんの少しだけズレている",
+        subtitle: "すべての調で自由に転調するために、音楽家たちが選んだ美しい妥協",
+        tag: "ニッチ",
+        accentColor: "#3D4F6B",
+        source: "ロス・ダフィン『平均律が音楽を台無しにした』／日本音響学会「音律の基礎」解説",
+        relatedIds: ["rayleigh-sky", "book-binding-direction", "gps-relativity"],
+        slides: [
+          {
+            heading: "「ドとソ」が完全に美しく響くと、全体が破綻する",
+            body: "弦を半分にすれば1オクターブ高い音になり、長さを3分の2にすれば心地よく響く「完全5度（ドとソの関係）」が生まれます。ところが不思議なことに、この完全5度を12回積み上げて7オクターブ上に戻ると、数学的にわずかなズレ（ピタゴラスコンマ）が生じてしまい、元のドとピッタリ一致しません。"
+          },
+          {
+            heading: "「完璧な和音」を取るか、「自由な転調」を取るか",
+            body: "そこで長い音楽史の中で生まれたのが「1オクターブを数学的に等しく12等分する」という「十二平均律」です。現代のピアノはこの平均律で調律されています。その結果、どの鍵盤から曲を始めたり途中で転調したりしても破綻しませんが、代償として「どの和音も完全には澄み切っていない」状態になっています。",
+            compare: {
+              leftTitle: "純正律（自然の比率）",
+              leftText: "特定の調では鳥肌が立つほど澄むが、転調すると酷く濁る。",
+              rightTitle: "十二平均律（現代のピアノ）",
+              rightText: "どの調でも均一に弾けるが、すべての和音がほんの僅かにズレる。"
+            }
+          },
+          {
+            heading: "バッハの『平均律クラヴィーア曲集』が示した革命",
+            body: "18世紀の作曲家J・S・バッハは、すべての長調と短調（計24の調）を使った壮大な曲集を書き上げ、鍵盤楽器がすべての調を自在に行き来できる可能性を証明しました。こうして音楽は「ひとつの響きに留まる表現」から、「次々と調を旅しながら感情を動かすドラマチックな表現」へと大きく羽ばたいたのです。"
+          },
+          {
+            heading: "実は弦楽器や合唱は、無意識に「ズレ」を直している",
+            body: "一方で、ピアノのように音程が固定されていないヴァイオリンやアカペラ合唱では、演奏家たちは耳の感覚だけで和音が最も美しく溶け合う場所（純正律に近い位置）へ、無意識のうちに音程を微調整しています。だからこそ、生演奏の弦楽四重奏や合唱には独特の透明感が生まれるのです。"
+          },
+          {
+            heading: "完璧さを手放したから、世界が広がった",
+            body: "十二平均律は、宇宙の数学的なズレを否定せず、それを12か所へ均等に分け合うことで「すべての調を平等に愛する」道を選んだ、人類屈指の美しい妥協の産物です。音楽の奥には、いつも物理と数学のドラマが響いています。"
+          }
+        ]
+      },
+      {
+        id: "copyright-origin",
+        genre: "法学・制度",
+        title: "著作権はもともと「作家の権利」ではなかった",
+        subtitle: "18世紀イギリスで生まれた「印刷業者の独占権」が現代のルールになるまで",
+        tag: "ニッチ",
+        accentColor: "#4A525A",
+        source: "ローレンス・レッシグ『フリー・カルチャー』／中山信弘『著作権法』",
+        relatedIds: ["dark-ages-myth", "enclaves-history", "mauss-gift"],
+        slides: [
+          {
+            heading: "ルーツは「作家の保護」ではなく「出版の検閲」",
+            body: "現代では「著作権＝作品を創ったクリエイターを守る権利」と考えるのが当たり前です。ところが歴史を遡ると、その起源は作家を守るためではありませんでした。16世紀のイギリスで国王が、危険な書物や反乱を招く印刷物を取り締まるために、一部の印刷業者組合にだけ「印刷の独占許可」を与えたことが始まりです。"
+          },
+          {
+            heading: "世界初の著作権法「アン女王法」（1710年）",
+            body: "印刷機が広まり海賊版が横行するようになると、1710年にイギリスで世界初の近代的著作権法とされる「アン女王法」が制定されました。この法律は初めて「印刷業者」ではなく「著者」に権利を認めましたが、本当の狙いは「知の奨励」――つまり期限（最長28年）を過ぎた本を誰もが自由に印刷できる共有財産にすることでした。",
+            compare: {
+              leftTitle: "初期の独占権（検閲）",
+              leftText: "王室と印刷業者が手を組み、無期限に書物の流通を支配した。",
+              rightTitle: "現代の著作権の原則",
+              rightText: "創作者の努力に報いつつ、一定期間後は社会の共有知へ戻す。"
+            }
+          },
+          {
+            heading: "保護期間がどんどん延びてきた歴史",
+            body: "当初は14年（更新しても最大28年）だった保護期間は、その後の国際条約や各国での法改正を経て大きく延長されました。現在は多くの国で「著作者の死後70年」まで保護されるルールが一般的になっています。技術が進み複製が容易になるたび、制度もまた揺れ動きながら形を変えてきました。"
+          },
+          {
+            heading: "「保護」と「利用」のバランスを取るための法律",
+            body: "もし著作権が弱すぎれば、誰も時間とお金をかけて新しい本や音楽を作れなくなります。逆に強すぎれば、過去の作品に学んだり引用したりする新しい創造が止まってしまいます。そのため著作権法は「永遠の所有権」ではなく、期限付きのバランス装置として設計されているのです。"
+          },
+          {
+            heading: "法律は、テクノロジーとの対話でつくられる",
+            body: "グーテンベルクの活版印刷が著作権を生み出したように、写真、録音機、インターネット、そして現代の生成AIが登場するたびに、私たちは「誰の権利を守り、どこからをみんなの文化として共有するか」を問い直し続けています。"
+          }
+        ]
+      },
+      {
+        id: "mauss-gift",
+        genre: "人類学・民俗",
+        title: "モースの贈与論——なぜ「お返し」をしないと落ち着かないのか",
+        subtitle: "純粋なプレゼントなど存在しない？ 贈り物が社会を結びつける仕組み",
+        tag: "王道",
+        accentColor: "#8A5A44",
+        source: "マルセル・モース『贈与論』（吉田禎吾・江川純一訳）",
+        relatedIds: ["japanese-pronouns", "ragnarok-cycle", "stoic-dichotomy"],
+        slides: [
+          {
+            heading: "「無料でもらったのに、なんだか落ち着かない」",
+            body: "知人から旅行のお土産や高価なプレゼントをもらったとき、嬉しいと同時に「今度何かお返しをしないと」と感じた経験は誰にでもあるはずです。人類学者マルセル・モースは1925年の名著『贈与論』で、この「お返しをしたくなる不思議な感覚」こそが、人類の社会を成り立たせてきた基本原理だと解き明かしました。"
+          },
+          {
+            heading: "贈り物が強いる「3つの義務」",
+            body: "モースは世界中の民族調査を比較し、贈り物には「与える義務」「受け取る義務」「お返しをする義務」という3つの見えざるルールが働いていることを見出しました。贈り物は単なるモノの移動ではなく、拒否すれば関係が壊れ、返さないままでいれば立場が弱くなってしまう、極めて強力な社会的な契約だったのです。",
+            compare: {
+              leftTitle: "商品の売買",
+              leftText: "お金を払った瞬間に決済が終わり、関係性はそこで完結する。",
+              rightTitle: "贈与のやりとり",
+              rightText: "「借り」が残るため、次の機会にまた会う理由と絆が生まれる。"
+            }
+          },
+          {
+            heading: "モノには「贈った人の魂（ハウ）」が宿る？",
+            body: "ニュージーランドのマオリ族は、贈り物には贈った人の霊的な力「ハウ」が宿っており、それが元の持ち主へ戻りたがるため、お返しをしないと災いが起きると信じていました。現代の私たちが「もらったまま放置すると気が重い」と感じる心理の奥にも、モノを通じた人格的なつながりの感覚が今も生きています。"
+          },
+          {
+            heading: "「貸し借り」のバランスが、平和な社会を保つ",
+            body: "もしお互いがその場で完全に清算してしまったら、人間関係はビジネス取引のようにドライで途切れやすくなります。あえて少しだけ「お返しの余白」を残し、次にまた「ありがとう」と贈り合うことで、地域や友人関係というコミュニティは長く柔らかく維持されていくのです。"
+          },
+          {
+            heading: "私たちはいつも、贈与の網の目の中で生きている",
+            body: "お歳暮やお中元、誕生日のメッセージ、ちょっとした仕事のフォローまで、私たちの日常は無数の「贈与」で織り上げられています。返報性の心理を冷静に知りつつも、誰かと「貸し借りの輪」を続けていくこと自体が、人間の豊かさなのかもしれません。"
+          }
+        ]
+      },
+      {
+        id: "gps-relativity",
+        genre: "技術・インフラ",
+        title: "スマホのGPSは、相対性理論がないと1日で約10kmズレる",
+        subtitle: "もっとも難解な物理学の理論が、毎日の地図アプリを支えている",
+        tag: "王道",
+        accentColor: "#2A5866",
+        source: "NASA / 欧州宇宙機関（ESA）GPS・GNSS相対論補正資料",
+        relatedIds: ["rayleigh-sky", "simpsons-paradox", "enclaves-history"],
+        slides: [
+          {
+            heading: "地図アプリの現在地は「4つの衛星の時計」で決まる",
+            body: "スマホで現在地が数メートルの精度で表示されるGPS（全地球測位システム）。その仕組みはとてもシンプルで、上空約2万キロメートルを飛ぶ複数の人工衛星から「今この時刻に電波を出しました」という信号を受け取り、電波が届くまでのわずかな時間差から距離を逆算して位置を割り出しています。"
+          },
+          {
+            heading: "光は速すぎて、100万分の1秒のズレが命取りになる",
+            body: "電波は光と同じ秒速約30万キロメートルで進みます。そのため、もし衛星の時計と地上のスマホの時計にたった「1マイクロ秒（100万分の1秒）」のズレがあるだけで、計算される距離は約300メートルも狂ってしまいます。だからGPS衛星には極めて正確な「原子時計」が搭載されています。"
+          },
+          {
+            heading: "ところが宇宙では「時間の進み方」が地上と違う",
+            body: "ここで登場するのが、アインシュタインの「相対性理論」です。GPS衛星は猛スピードで飛んでいるため特殊相対性理論により地上より「1日あたり約7マイクロ秒遅れ」ます。同時に、地上より重力が弱い高い場所にあるため一般相対性理論により「約45マイクロ秒速く進む」のです。",
+            compare: {
+              leftTitle: "特殊相対性理論（速度）",
+              leftText: "高速で移動するため、衛星の時計は1日あたり約7μs遅れる。",
+              rightTitle: "一般相対性理論（重力）",
+              rightText: "重力が弱いため、衛星の時計は1日あたり約45μs速く進む。"
+            }
+          },
+          {
+            heading: "差し引き「38マイクロ秒」＝毎日10km以上の誤差",
+            body: "2つの効果を組み合わせると、GPS衛星の時計は地上より「1日あたり約38マイクロ秒」速く進んでしまいます。これをそのまま放置して計算すると、現在地はたった1日で10キロメートル以上もズレてしまい、カーナビや地図アプリはまったく使い物になりません。"
+          },
+          {
+            heading: "純粋な好奇心が、数十年後に社会のインフラになる",
+            body: "そのためGPS衛星の原子時計は、打ち上げる前からあらかじめ地上よりわずかに遅く進むよう設計・補正されています。100年前にアインシュタインが紙とペンで導き出した「時間の伸び縮み」は、今やあなたのポケットの中で、迷わず目的地へたどり着くための日常インフラとして息づいています。"
+          }
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       2. 状態管理・永続化（localStorage）
+       ========================================================================= */
+    const STORAGE_KEY = "kyou_no_kyouyou_state_v1";
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { readIds: [], savedIds: [] };
+        const parsed = JSON.parse(raw);
+        return {
+          readIds: Array.isArray(parsed.readIds) ? parsed.readIds : [],
+          savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : []
+        };
+      } catch (err) {
+        return { readIds: [], savedIds: [] };
+      }
+    }
+
+    const initialState = loadSavedState();
+    const readSet = new Set(initialState.readIds);
+    const savedSet = new Set(initialState.savedIds);
+
+    function persistState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          readIds: Array.from(readSet),
+          savedIds: Array.from(savedSet)
+        }));
+      } catch (err) {
+        // ストレージが利用できない環境ではスキップ
+      }
+    }
+
+    // ジャンル一覧（すべて＋THEMESに含まれる全15ジャンルを順序通りに抽出）
+    const GENRE_ORDER = [];
+    const GENRE_COLOR_MAP = {};
+    THEMES.forEach(t => {
+      if (!GENRE_ORDER.includes(t.genre)) {
+        GENRE_ORDER.push(t.genre);
+        GENRE_COLOR_MAP[t.genre] = t.accentColor || "#3A506B";
+      }
+    });
+
+    // 日付ベースで「今日のおすすめ」を毎日1つ決定
+    const dayIndex = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+    const pickupTheme = THEMES[dayIndex % THEMES.length];
+
+    let activeFilter = "すべて";
+    let currentThemeId = THEMES[0].id;
+    let currentSlideIdx = 0;
+    let isSlideOpen = false;
+
+    /* =========================================================================
+       3. DOM要素の取得
+       ========================================================================= */
+    const homeView = document.getElementById("homeView");
+    const slideView = document.getElementById("slideView");
+    const statRead = document.getElementById("statRead");
+    const statSaved = document.getElementById("statSaved");
+    const statTotal = document.getElementById("statTotal");
+    const homeRandomBtn = document.getElementById("homeRandomBtn");
+    const pickupCard = document.getElementById("pickupCard");
+    const filterRow = document.getElementById("filterRow");
+    const themeList = document.getElementById("themeList");
+    const listCountLabel = document.getElementById("listCountLabel");
+
+    const backHomeBtn = document.getElementById("backHomeBtn");
+    const progressBar = document.getElementById("progressBar");
+    const bookmarkBtn = document.getElementById("bookmarkBtn");
+    const bookmarkText = document.getElementById("bookmarkText");
+    const slideScroll = document.getElementById("slideScroll");
+    const slideArticle = document.getElementById("slideArticle");
+    const slideCounter = document.getElementById("slideCounter");
+    const slideHint = document.getElementById("slideHint");
+    const toastEl = document.getElementById("toast");
+
+    /* =========================================================================
+       4. ユーティリティ関数
+       ========================================================================= */
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function hexToSoftRgba(hex, alpha = 0.09) {
+      const clean = (hex || "#3A506B").replace("#", "");
+      if (clean.length !== 6) return "rgba(58, 80, 107, 0.09)";
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add("is-visible");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toastEl.classList.remove("is-visible");
+      }, 1600);
+    }
+
+    function getThemeById(id) {
+      return THEMES.find(t => t.id === id) || THEMES[0];
+    }
+
+    /* =========================================================================
+       5. ホーム画面の描画
+       ========================================================================= */
+    function renderHome() {
+      statRead.textContent = String(readSet.size);
+      statSaved.textContent = String(savedSet.size);
+      statTotal.textContent = String(THEMES.length);
+
+      // 今日のおすすめピックアップカード
+      const pSoft = hexToSoftRgba(pickupTheme.accentColor, 0.1);
+      pickupCard.style.setProperty("--pickup-color", pickupTheme.accentColor);
+      pickupCard.innerHTML = `
+        <div class="card-meta-row">
+          <span class="genre-pill" style="color:${pickupTheme.accentColor};background:${pSoft};">${escapeHtml(pickupTheme.genre)}</span>
+          <span class="tag-pill">${escapeHtml(pickupTheme.tag)}</span>
+          ${readSet.has(pickupTheme.id) ? `<span class="status-pill status-read">✓ 読了</span>` : ""}
+          ${savedSet.has(pickupTheme.id) ? `<span class="status-pill status-save">★ しおり</span>` : ""}
+        </div>
+        <h3 class="pickup-title">${escapeHtml(pickupTheme.title)}</h3>
+        <p class="pickup-sub">${escapeHtml(pickupTheme.subtitle)}</p>
+      `;
+
+      // ジャンル別フィルタチップ
+      const filters = ["すべて", ...GENRE_ORDER];
+      filterRow.innerHTML = filters.map(name => `
+        <button
+          class="filter-chip ${activeFilter === name ? "is-active" : ""}"
+          type="button"
+          role="tab"
+          aria-selected="${activeFilter === name}"
+          data-filter="${escapeHtml(name)}"
+        >${escapeHtml(name)}</button>
+      `).join("");
+
+      filterRow.querySelectorAll(".filter-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeFilter = btn.dataset.filter || "すべて";
+          renderHome();
+        });
+      });
+
+      // テーマ一覧カード
+      const filtered = THEMES.filter(t => activeFilter === "すべて" || t.genre === activeFilter);
+      listCountLabel.textContent = `${filtered.length}件`;
+
+      themeList.innerHTML = filtered.map(t => {
+        const soft = hexToSoftRgba(t.accentColor, 0.1);
+        return `
+          <button class="theme-item" type="button" data-theme-id="${escapeHtml(t.id)}">
+            <div class="theme-item-body">
+              <div class="card-meta-row">
+                <span class="genre-pill" style="color:${t.accentColor};background:${soft};">${escapeHtml(t.genre)}</span>
+                <span class="tag-pill">${escapeHtml(t.tag)}</span>
+                ${readSet.has(t.id) ? `<span class="status-pill status-read">✓ 読了</span>` : ""}
+                ${savedSet.has(t.id) ? `<span class="status-pill status-save">★ しおり</span>` : ""}
+              </div>
+              <h3 class="theme-item-title">${escapeHtml(t.title)}</h3>
+              <p class="theme-item-sub">${escapeHtml(t.subtitle)}</p>
+            </div>
+            <span class="arrow-mark" aria-hidden="true">→</span>
+          </button>
+        `;
+      }).join("");
+
+      themeList.querySelectorAll(".theme-item").forEach(btn => {
+        btn.addEventListener("click", () => {
+          openTheme(btn.dataset.themeId);
+        });
+      });
+    }
+
+    /* =========================================================================
+       6. スライド閲覧画面の描画と操作
+       ========================================================================= */
+    function renderProgressBar(total, activeIdx) {
+      let html = "";
+      for (let i = 0; i < total; i++) {
+        html += `<div class="progress-seg ${i <= activeIdx ? "is-filled" : ""}"><div class="progress-fill"></div></div>`;
+      }
+      progressBar.innerHTML = html;
+    }
+
+    function updateBookmarkButton(themeId) {
+      const saved = savedSet.has(themeId);
+      bookmarkBtn.classList.toggle("is-saved", saved);
+      bookmarkText.textContent = saved ? "★ 保存済" : "しおり";
+    }
+
+    function renderSlide(direction = "next") {
+      const theme = getThemeById(currentThemeId);
+      const total = theme.slides.length;
+      const slide = theme.slides[currentSlideIdx];
+      const isLast = currentSlideIdx === total - 1;
+
+      // 最終スライド到達で自動読了登録
+      if (isLast && !readSet.has(theme.id)) {
+        readSet.add(theme.id);
+        persistState();
+      }
+
+      // アクセントカラー更新
+      document.documentElement.style.setProperty("--accent", theme.accentColor);
+      document.documentElement.style.setProperty("--accent-soft", hexToSoftRgba(theme.accentColor, 0.09));
+
+      renderProgressBar(total, currentSlideIdx);
+      updateBookmarkButton(theme.id);
+
+      slideCounter.textContent = `${currentSlideIdx + 1} / ${total}`;
+      slideHint.textContent = isLast ? "左タップで戻る ／ 下のボタンで次へ" : "左タップで戻る ／ 右タップで次へ";
+
+      // アニメーションリセット
+      slideArticle.classList.remove("from-prev");
+      void slideArticle.offsetWidth;
+      if (direction === "prev") {
+        slideArticle.classList.add("from-prev");
+      }
+
+      let html = `
+        <div class="slide-genre-row">
+          <span class="slide-genre-name">${escapeHtml(theme.genre)}</span>
+          <span class="slide-theme-name">${escapeHtml(theme.title)}</span>
+        </div>
+        <h1 class="slide-heading">${escapeHtml(slide.heading)}</h1>
+        <p class="slide-body">${escapeHtml(slide.body)}</p>
+      `;
+
+      // 必要最低限の図示①：2カラム比較カード
+      if (slide.compare) {
+        html += `
+          <div class="compare-grid">
+            <div class="compare-card">
+              <div class="compare-title">${escapeHtml(slide.compare.leftTitle)}</div>
+              <p class="compare-text">${escapeHtml(slide.compare.leftText)}</p>
+            </div>
+            <div class="compare-card is-right">
+              <div class="compare-title">${escapeHtml(slide.compare.rightTitle)}</div>
+              <p class="compare-text">${escapeHtml(slide.compare.rightText)}</p>
+            </div>
+          </div>
+        `;
+      }
+
+      // 必要最低限の図示②：キーフレーズ引用ボックス
+      if (slide.quote) {
+        html += `
+          <div class="quote-box">
+            <p class="quote-text">${escapeHtml(slide.quote)}</p>
+          </div>
+        `;
+      }
+
+      // 最終スライド（5枚目）：出典・関連テーマリンク・下部ボタン
+      if (isLast) {
+        if (theme.source) {
+          html += `
+            <div class="source-box">
+              <span class="source-label">出典・参考文献</span>${escapeHtml(theme.source)}
+            </div>
+          `;
+        }
+
+        const relatedThemes = (theme.relatedIds || [])
+          .filter(rid => rid !== theme.id)
+          .map(rid => THEMES.find(t => t.id === rid))
+          .filter(Boolean);
+
+        if (relatedThemes.length > 0) {
+          html += `
+            <section class="related-section" aria-label="次に読むならコレ">
+              <div class="related-heading">次に読むならコレ</div>
+              ${relatedThemes.map(rt => `
+                <button class="related-btn" type="button" data-jump-id="${escapeHtml(rt.id)}">
+                  <div>
+                    <span class="related-btn-genre" style="color:${rt.accentColor}">${escapeHtml(rt.genre)}</span>
+                    <span class="related-btn-title">${escapeHtml(rt.title)}</span>
+                  </div>
+                  <span class="arrow-mark" aria-hidden="true">→</span>
+                </button>
+              `).join("")}
+            </section>
+          `;
+        }
+
+        html += `
+          <div class="end-actions">
+            <button class="end-btn" id="endHomeBtn" type="button">ホームに戻る</button>
+            <button class="end-btn is-primary" id="endRandomBtn" type="button">別のランダム</button>
+          </div>
+        `;
+      }
+
+      slideArticle.innerHTML = html;
+      slideScroll.scrollTop = 0;
+
+      // 関連テーマへのジャンプ
+      slideArticle.querySelectorAll("[data-jump-id]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openTheme(btn.dataset.jumpId);
+        });
+      });
+
+      // 最終スライドの下部アクション
+      const endHomeBtn = document.getElementById("endHomeBtn");
+      if (endHomeBtn) {
+        endHomeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          goHome();
+        });
+      }
+      const endRandomBtn = document.getElementById("endRandomBtn");
+      if (endRandomBtn) {
+        endRandomBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openRandomTheme(theme.id);
+        });
+      }
+    }
+
+    function openTheme(themeId) {
+      const target = getThemeById(themeId);
+      currentThemeId = target.id;
+      currentSlideIdx = 0;
+      isSlideOpen = true;
+      homeView.classList.remove("is-active");
+      slideView.classList.add("is-active");
+      renderSlide("next");
+    }
+
+    function openRandomTheme(excludeId = null) {
+      const pool = excludeId ? THEMES.filter(t => t.id !== excludeId) : THEMES;
+      const picked = pool[Math.floor(Math.random() * pool.length)] || THEMES[0];
+      openTheme(picked.id);
+    }
+
+    function goHome() {
+      isSlideOpen = false;
+      slideView.classList.remove("is-active");
+      homeView.classList.add("is-active");
+      renderHome();
+    }
+
+    function nextSlide() {
+      const theme = getThemeById(currentThemeId);
+      if (currentSlideIdx < theme.slides.length - 1) {
+        currentSlideIdx++;
+        renderSlide("next");
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlideIdx > 0) {
+        currentSlideIdx--;
+        renderSlide("prev");
+      }
+    }
+
+    /* =========================================================================
+       7. イベントリスナー登録
+       ========================================================================= */
+    homeRandomBtn.addEventListener("click", () => openRandomTheme());
+    pickupCard.addEventListener("click", () => openTheme(pickupTheme.id));
+    backHomeBtn.addEventListener("click", goHome);
+
+    bookmarkBtn.addEventListener("click", () => {
+      if (savedSet.has(currentThemeId)) {
+        savedSet.delete(currentThemeId);
+        showToast("しおりを外しました");
+      } else {
+        savedSet.add(currentThemeId);
+        showToast("しおりに保存しました");
+      }
+      persistState();
+      updateBookmarkButton(currentThemeId);
+    });
+
+    // スライド領域タップ操作（左1/3で戻る、右2/3で次へ。ボタンやリンク上では発火しない）
+    slideScroll.addEventListener("click", (e) => {
+      if (e.target.closest("button, a, .related-btn, .end-btn")) return;
+      const rect = slideScroll.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      if (clickX < rect.width / 3) {
+        prevSlide();
+      } else {
+        nextSlide();
+      }
+    });
+
+    // キーボード操作（← / → / Escape）
+    window.addEventListener("keydown", (e) => {
+      if (!isSlideOpen) return;
+      if (e.key === "ArrowRight") {
+        nextSlide();
+      } else if (e.key === "ArrowLeft") {
+        prevSlide();
+      } else if (e.key === "Escape") {
+        goHome();
+      }
+    });
+
+    // 初期表示：ホーム画面を描画
+    renderHome();
+  </script>
+</body>
+</html>
